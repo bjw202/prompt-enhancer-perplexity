@@ -17,6 +17,9 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[project.scripts]
+prompt-enhancer = "prompt_enhancer.main:app"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
@@ -40,12 +43,16 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "DTZ", "T10", "EM", "ISC", "ICN", "G", "PIE", "T20", "PT", "Q", "RSE", "SIM", "TID", "TCH", "ARG", "PTH", "ERA", "PL", "TRY", "RUF"]
-ignore = ["PLR0913", "TRY003", "EM102", "FBT"]
+ignore = ["PLR0913", "TRY003", "EM102", "FBT", "TC001", "TC003", "TC005"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ARG002", "ARG001", "TC002", "PLR2004", "PLC0415", "DTZ005", "PTH109", "B017", "PT011", "PT018", "SIM105", "EM101"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["prompt_enhancer"]
 
 [tool.mypy]
+plugins = ["pydantic.mypy"]
 python_version = "3.13"
 strict = true
 warn_return_any = true
@@ -75,4 +82,9 @@ exclude_lines = [
     "raise NotImplementedError",
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
+]
+
+[dependency-groups]
+dev = [
+    "pytest-cov>=7.0.0",
 ]

@@ -3,6 +3,8 @@
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_MAX_SCORE = 100
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
@@ -17,10 +19,11 @@ class Settings(BaseSettings):
     target_score: float = 85.0
     min_improvement_threshold: float = 2.0
     consecutive_failure_limit: int = 3
+    max_prompt_chars: int = 1500  # Perplexity API character limit
 
     # Model Configuration
     analyst_model: str = "sonar-pro"
-    investor_model: str = "claude-sonnet-4-20250514"
+    investor_model: str = "gpt-4o"
     optimizer_model: str = "gpt-4o"
     guardian_model: str = "gpt-4o"
     ab_judge_model: str = "gpt-4o"
@@ -41,13 +44,15 @@ class Settings(BaseSettings):
     def validate_positive_int(cls, v: int) -> int:
         """Ensure iteration-related values are positive integers."""
         if v < 1:
-            raise ValueError("Must be at least 1")
+            msg = "Must be at least 1"
+            raise ValueError(msg)
         return v
 
     @field_validator("target_score", "min_improvement_threshold")
     @classmethod
     def validate_score_range(cls, v: float) -> float:
         """Ensure score values are in valid range."""
-        if not 0 <= v <= 100:
-            raise ValueError("Must be between 0 and 100")
+        if not 0 <= v <= _MAX_SCORE:
+            msg = "Must be between 0 and 100"
+            raise ValueError(msg)
         return v

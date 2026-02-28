@@ -9,10 +9,9 @@ from pydantic import ValidationError
 from prompt_enhancer.state import (
     ABResult,
     Critique,
-    DIMENSION_WEIGHTS,
     FailureRecord,
-    GuardianVerdict,
     GraphState,
+    GuardianVerdict,
     PromptVersion,
 )
 
@@ -196,7 +195,8 @@ class TestABResult:
         assert sample_ab_result.winner in ("current", "new")
         assert 0 <= sample_ab_result.current_score <= 100
         assert 0 <= sample_ab_result.new_score <= 100
-        assert sample_ab_result.margin == sample_ab_result.new_score - sample_ab_result.current_score
+        expected_margin = sample_ab_result.new_score - sample_ab_result.current_score
+        assert sample_ab_result.margin == expected_margin
         assert sample_ab_result.dimension_scores
         assert sample_ab_result.reasoning
         assert sample_ab_result.position_a_was in ("current", "new")
@@ -309,10 +309,10 @@ class TestPromptVersion:
             )
 
     def test_negative_version_rejected(self) -> None:
-        """Test that version numbers below 1 are rejected."""
+        """Test that negative version numbers are rejected (version 0 allowed for seed)."""
         with pytest.raises(ValidationError):
             PromptVersion(
-                version=0,  # Invalid version
+                version=-1,  # Negative versions are invalid; 0 is allowed for seed
                 prompt_text="Test",
                 char_count=4,
             )

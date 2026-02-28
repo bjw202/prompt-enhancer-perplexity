@@ -1,7 +1,6 @@
 """Unit tests for configuration management."""
 
 import os
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -131,7 +130,7 @@ class TestSettings:
             assert settings.min_improvement_threshold == 2.0
             assert settings.consecutive_failure_limit == 3
             assert settings.analyst_model == "sonar-pro"
-            assert settings.investor_model == "claude-sonnet-4-20250514"
+            assert settings.investor_model == "gpt-4o"
             assert settings.optimizer_model == "gpt-4o"
             assert settings.guardian_model == "gpt-4o"
             assert settings.ab_judge_model == "gpt-4o"
