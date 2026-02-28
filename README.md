@@ -378,51 +378,387 @@ optimize 카카오    # 〈종목명〉 → 카카오
 - 마케팅 카피라이팅
 - 코드 리뷰 가이드라인
 
-### 수정 필요 파일
+### 수정 필요 파일 (빠른 체크리스트)
 
 | 파일 | 수정 내용 | 난이도 |
 |------|----------|--------|
-| `docs/prompt.md` | 새 도메인 프롬프트 작성 | 높음 |
-| `prompts/investor_prompt.py` | 평가 루브릭 재작성 | 중간 |
-| `nodes/guardian.py` (Layer 1) | 도메인 검증 로직 교체 | 중간 |
+| `docs/prompt.md` | 새 도메인 씨드 프롬프트 작성 | 높음 |
+| `prompts/investor_prompt.py` | 평가 루브릭 재작성 | 높음 |
+| `prompts/guardian_prompt.py` | 드리프트 감지 기준 교체 | 중간 |
+| `prompts/optimizer_prompt.py` | Core Requirements 교체 | 중간 |
+| `prompts/ab_judge_prompt.py` | 평가 차원 교체 | 중간 |
+| `nodes/guardian.py` (Layer 1) | Python 불변성 검사 교체 | 중간 |
 | `config.py` | 모델 선택 변경 | 낮음 |
-| `nodes/analyst.py` | 분석 모델 교체 | 낮음 |
-
-### 예시: 법률 계약서 분석
-
-**config.py 수정:**
-
-```python
-analyst_model = "claude-opus-4"      # 웹 검색 불필요
-investor_model = "claude-opus-4"     # 법률 평가
-```
-
-**docs/prompt.md 수정:**
-
-```markdown
-# 〈계약서명〉 법률 검토
-
-## 당사자 및 조건
-## 핵심 조항
-## 위험 조항
-## 협상 포인트
-## 비교 분석
-```
-
-**guardian.py Layer 1 수정:**
-
-```python
-def check_required_sections(original, modified):
-    required = ["당사자", "핵심 조항", "위험 조항", "협상 포인트"]
-    # ...
-```
 
 **재사용 가능 컴포넌트** (수정 불필요):
 - `graph.py` — LangGraph 구조
 - `storage/` — DB 스키마
 - `main.py` — CLI 구조
-- `nodes/ab_comparator.py` — A/B 테스트
-- `state.py` — 데이터 모델
+- `state.py` — 데이터 모델 (GraphState 구조)
+
+---
+
+## 다른 도메인 적용 — 상세 가이드
+
+ChatGPT, Gemini, Claude를 활용하여 각 에이전트 프롬프트를 도메인에 맞게 변환하는 방법을 설명합니다.
+
+### 에이전트별 역할과 도메인 의존성
+
+파이프라인의 5개 핵심 에이전트 중, **도메인에 강하게 결합된 3개**와 **범용적으로 재사용 가능한 2개**가 있습니다.
+
+| 에이전트 | 현재 모델 | 도메인 의존성 | 변경 필요 |
+|---------|---------|-------------|---------|
+| **Analyst** | Perplexity sonar-pro | 높음 (씨드 프롬프트 주입) | 씨드 프롬프트만 변경 |
+| **Investor (평가자)** | Claude Sonnet | 매우 높음 (7차원 루브릭) | 루브릭 전면 재작성 |
+| **Optimizer** | Claude Sonnet | 높음 (Core Requirements) | 구조 제약 조건 교체 |
+| **Guardian** | Claude Sonnet | 높음 (도메인 드리프트 감지) | 승인/거부 기준 교체 |
+| **A/B Judge** | GPT-4o | 중간 (평가 차원 목록) | 차원 이름만 교체 |
+
+---
+
+### LLM 선택 가이드
+
+도메인과 용도에 따라 최적 LLM이 다릅니다.
+
+#### 에이전트별 LLM 추천
+
+| 에이전트 | ChatGPT (GPT-4o) | Gemini 2.0 Flash | Claude Sonnet/Opus |
+|---------|-----------------|-----------------|-------------------|
+| **Analyst** | 웹 검색 필요 없는 도메인에 적합 | Google Search 연동으로 최신 정보 강점 | 긴 문서 분석, 법률·의료 텍스트에 강점 |
+| **Investor (평가자)** | 구조화 출력 안정적, 코드/기술 도메인 | 멀티모달(이미지 포함 분석) 필요 시 | **기본 추천**: 지시 따르기 정확, 루브릭 일관성 ↑ |
+| **Optimizer** | 창의적 개선, 마케팅 카피에 강점 | 속도·비용 절감이 우선일 때 | **기본 추천**: 제약 조건 준수 우수 |
+| **Guardian** | 보안·규정 준수 검사에 강점 | 빠른 의미 비교, 비용 절약 | **기본 추천**: 미묘한 의미 드리프트 감지 우수 |
+| **A/B Judge** | **기본 추천**: 객관적 비교 판정 안정적 | 빠른 판정, 비용 절감 | 전문 지식 기반 비교에 강점 |
+
+#### config.py에서 모델 변경
+
+```python
+# src/prompt_enhancer/config.py
+
+# ChatGPT 사용 시
+INVESTOR_MODEL = "gpt-4o"
+OPTIMIZER_MODEL = "gpt-4o"
+
+# Gemini 사용 시 (langchain-google-genai 패키지 필요)
+INVESTOR_MODEL = "gemini-2.0-flash"
+OPTIMIZER_MODEL = "gemini-2.0-flash"
+
+# Claude 사용 시 (기본값)
+INVESTOR_MODEL = "claude-sonnet-4-5"
+OPTIMIZER_MODEL = "claude-sonnet-4-5"
+```
+
+Gemini 사용 시 `investor.py`의 `ChatAnthropic` → `ChatGoogleGenerativeAI`로 교체:
+
+```python
+# pyproject.toml에 추가
+# langchain-google-genai>=2.0
+
+from langchain_google_genai import ChatGoogleGenerativeAI
+llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash")
+```
+
+---
+
+### 에이전트 프롬프트 수정 방법
+
+각 에이전트를 도메인에 맞게 수정하는 방법과, **ChatGPT / Gemini / Claude에 내릴 명령어(메타 프롬프트)**를 함께 제공합니다.
+
+---
+
+#### [1] 씨드 프롬프트 (docs/prompt.md)
+
+**역할**: Analyst가 `〈종목명〉` 플레이스홀더를 실제 대상으로 치환하여 분석을 요청하는 템플릿
+
+**변경 포인트**:
+- `〈종목명〉` → `〈대상명〉` (계약서명, 논문명, 환자명 등)
+- 섹션 구조를 도메인에 맞게 재구성
+- 언어·형식 요구사항 명시
+
+**ChatGPT / Gemini / Claude에 이렇게 명령하세요:**
+
+```
+다음은 한국 주식 분석용 씨드 프롬프트입니다:
+---
+[docs/prompt.md 내용 붙여넣기]
+---
+이 구조를 [도메인명] 분석용으로 변환해 주세요.
+
+요구사항:
+1. 플레이스홀더: 〈종목명〉 → 〈[대상 유형]〉 (예: 〈계약서명〉, 〈논문 제목〉)
+2. 섹션 헤더: 도메인에 맞는 7개 이상의 섹션 (## emoji 섹션명 형식 유지)
+3. 분석 지침: 각 섹션에서 요구하는 정보 유형 명시
+4. 품질 기준: 수치 중심, 출처 명시, 추상어 금지 원칙 유지
+5. 출력 규칙: 형식 요구사항 명시 (Markdown 표, 소제목 등)
+6. 금지 항목: 도메인에서 금지해야 할 행위 목록
+7. 전체 길이: 700-1000자 이내
+
+[도메인명]: [의료 진단 / 법률 계약서 / 마케팅 카피 / 코드 리뷰 / 논문 심사 등]
+[분석 목적]: [무엇을 위한 분석인지]
+[주요 독자]: [누가 이 분석을 읽는지]
+```
+
+---
+
+#### [2] Investor 프롬프트 (prompts/investor_prompt.py)
+
+**역할**: Analyst의 출력물을 7차원 루브릭으로 평가하는 심사위원
+
+**변경 포인트**:
+- 평가자 페르소나 (20년 경력 투자자 → 도메인 전문가)
+- 7개 평가 차원과 가중치
+- 각 차원의 1/5/10점 판정 기준
+- 도메인별 절대 실격 기준 (현재: 추상어 사용 시 0점)
+
+**ChatGPT / Gemini / Claude에 이렇게 명령하세요:**
+
+```
+다음은 한국 주식 분석 평가용 Investor 시스템 프롬프트입니다:
+---
+[prompts/investor_prompt.py의 INVESTOR_SYSTEM_PROMPT 내용 붙여넣기]
+---
+이 평가 프레임워크를 [도메인명] 평가용으로 변환해 주세요.
+
+변환 요구사항:
+1. 평가자 페르소나: 20년 경력 [도메인 전문가 직책] (예: 의학 심사위원, 변호사, CMO)
+2. 핵심 가치: [도메인에서 가장 중요한 3가지 품질 기준]
+3. 7개 평가 차원: 아래 목록을 참고하여 도메인에 맞게 재정의
+   - 현재: data_freshness, source_quality, quantitative_rigor, causal_logic,
+           risk_completeness, actionability, format_compliance
+4. 각 차원 가중치: 합계 100% (도메인 중요도 반영)
+5. 1/5/10점 판정 기준: 각 차원별 구체적 점수 기준 (현재 수준으로 상세히)
+6. 절대 실격 기준: [도메인에서 있어서는 안 되는 내용]
+7. 출력 스키마: Critique 구조 유지
+   (data_freshness → 도메인 차원명으로 필드 교체)
+
+도메인: [의료 / 법률 / 마케팅 / 코드 리뷰 / 논문 심사]
+분석 대상: [무엇을 평가하는지]
+주요 사용자: [이 평가를 활용하는 사람]
+```
+
+> **주의**: state.py의 `Critique` 모델도 필드명을 동일하게 업데이트해야 합니다.
+
+---
+
+#### [3] Optimizer 프롬프트 (prompts/optimizer_prompt.py)
+
+**역할**: Investor의 비판을 바탕으로 씨드 프롬프트를 개선하는 에이전트
+
+**변경 포인트**:
+- Core Requirements의 구조 제약 (현재: 7개 한국어 섹션 헤더, 출력 규칙, 금지 항목)
+- Failure Blacklist 설명의 도메인 맥락
+- 개선 지침의 도메인별 품질 기준
+
+**ChatGPT / Gemini / Claude에 이렇게 명령하세요:**
+
+```
+다음은 한국 주식 분석 프롬프트 최적화 에이전트의 시스템 프롬프트입니다:
+---
+[prompts/optimizer_prompt.py의 OPTIMIZER_SYSTEM_PROMPT 내용 붙여넣기]
+---
+이를 [도메인명] 프롬프트 최적화 에이전트용으로 변환해 주세요.
+
+변환 요구사항:
+1. Core Requirements 교체:
+   - 현재: "7개 한국어 섹션 헤더 + 출력 규칙 + 금지 항목" 유지
+   - 변경: [도메인의 필수 구조 요소] 목록 (7개 내외)
+2. 도메인 포커스: 현재 "한국 주식 시장" → "[도메인명]"
+3. 개선 지침: [도메인에서 품질을 높이는 방법] (현재: 수치 엄밀성, 인과관계)
+4. 금지 항목: [도메인에서 피해야 할 표현/내용]
+5. 자 수 제약: 80-120% 범위 제약은 그대로 유지 (Guardian 동기화 필수)
+6. 변경 로그 요구: change_log 구조 유지
+
+도메인: [의료 / 법률 / 마케팅 / 코드 리뷰 / 논문 심사]
+필수 구조 요소: [도메인의 반드시 포함되어야 할 섹션/항목 목록]
+```
+
+---
+
+#### [4] Guardian 프롬프트 (prompts/guardian_prompt.py)
+
+**역할**: Optimizer가 생성한 변형 프롬프트가 원본의 목적과 안전 제약을 유지하는지 감시
+
+**변경 포인트**:
+- Approval Criteria (승인 조건)의 도메인 목적 기술
+- Rejection Criteria (거부 조건)의 도메인별 위험 항목
+- Layer 1 Python 검사 (`nodes/guardian.py`)의 `REQUIRED_SECTION_HEADERS`, `KOREAN_KEYWORDS` 등
+
+**ChatGPT / Gemini / Claude에 이렇게 명령하세요:**
+
+```
+다음은 한국 주식 분석 프롬프트용 Guardian(감시자) 시스템 프롬프트입니다:
+---
+[prompts/guardian_prompt.py의 GUARDIAN_SYSTEM_PROMPT 내용 붙여넣기]
+---
+이를 [도메인명] 프롬프트 감시 에이전트용으로 변환해 주세요.
+
+변환 요구사항:
+1. 시스템 목적: "한국 주식 분석 프롬프트 강화 시스템" → "[도메인명] 프롬프트 강화 시스템"
+2. 승인 조건 (ALL must be true):
+   - 핵심 목적 보존: [도메인의 핵심 목적]
+   - [도메인별 필수 요소] 유지
+   - 안전 제약 약화 없음
+   - [도메인 특화 규정 준수 항목]
+3. 거부 조건 (ANY causes rejection):
+   - [도메인에서 절대 허용 불가한 변경] 목록 5-7개
+   - 도메인 외부로 목적 이탈
+4. 출력 형식: GuardianVerdict 구조 유지
+
+도메인: [의료 / 법률 / 마케팅 / 코드 리뷰 / 논문 심사]
+핵심 목적: [이 프롬프트 시스템이 달성해야 하는 목표]
+절대 금지 사항: [도메인에서 절대 허용할 수 없는 변경 사항]
+```
+
+**nodes/guardian.py Layer 1 수정** (Python 불변성 검사):
+
+```python
+# 현재 (주식 도메인)
+REQUIRED_SECTION_HEADERS = [
+    "Executive Summary", "0단계", "1단계", "2단계",
+    "3단계", "5단계", "6단계",
+]
+KOREAN_KEYWORDS = ["한국", "KOSPI", "KST", "KRX", "한국어"]
+
+# 의료 도메인으로 변경 시
+REQUIRED_SECTION_HEADERS = [
+    "환자 정보", "주요 증상", "감별 진단", "검사 결과",
+    "치료 계획", "예후", "주의사항",
+]
+DOMAIN_KEYWORDS = ["ICD-10", "환자", "진단", "치료", "용량"]
+```
+
+---
+
+#### [5] A/B Judge 프롬프트 (prompts/ab_judge_prompt.py)
+
+**역할**: 기존 챔피언 프롬프트와 새 후보 프롬프트를 비교하여 승자를 판정
+
+**변경 포인트**:
+- 평가 차원 목록 (현재: 주식 분석 7차원)
+- 도메인별 판정 맥락
+
+**ChatGPT / Gemini / Claude에 이렇게 명령하세요:**
+
+```
+다음은 한국 주식 분석 프롬프트용 A/B 비교 판정 시스템 프롬프트입니다:
+---
+[prompts/ab_judge_prompt.py의 AB_JUDGE_SYSTEM_PROMPT 내용 붙여넣기]
+---
+이를 [도메인명] 프롬프트 A/B 비교 판정용으로 변환해 주세요.
+
+변환 요구사항:
+1. 평가 차원: 현재 7개 차원을 [도메인명]에 맞게 교체
+   현재 차원: data_freshness, source_quality, quantitative_rigor,
+              causal_logic, risk_completeness, actionability, format_compliance
+   변경 요청: [도메인에서 중요한 7개 품질 차원]
+2. 평가 맥락: "한국 주식 분석" → "[도메인명] 분석/생성"
+3. 출력 구조: ABResult 스키마 유지
+   (winner, current_score, new_score, margin, dimension_scores, reasoning)
+4. 스코어링: 0-100점 척도 유지
+
+도메인: [의료 / 법률 / 마케팅 / 코드 리뷰 / 논문 심사]
+핵심 품질 차원 힌트: [도메인에서 중요한 품질 요소들]
+```
+
+---
+
+### 도메인별 완전 적용 예시
+
+#### 예시 1: 의료 진단 보고서 최적화
+
+**목표**: 특정 환자 증상에 대한 의료 진단 보고서 작성 프롬프트 최적화
+
+| 에이전트 | 변경 내용 |
+|---------|---------|
+| 씨드 프롬프트 | `〈종목명〉` → `〈환자 ID〉`, 섹션: 주호소/병력/신체검사/감별진단/치료계획/예후 |
+| Investor 차원 | clinical_accuracy(25%), evidence_based(20%), differential_completeness(20%), treatment_logic(15%), safety_compliance(10%), documentation(10%) |
+| Optimizer 제약 | 필수 의학 섹션 유지, ICD-10 코드 포함, 약물 금기 정보 보존 |
+| Guardian 기준 | 진단 범위 이탈 방지, 처방 권유 삭제 방지, 임상 근거 요구 유지 |
+| A/B 차원 | clinical_accuracy, evidence_quality, diagnostic_completeness, safety_adherence, clinical_utility, documentation_quality |
+| 분석 모델 | Perplexity → Claude Opus (의료 문헌 해석 강점) 또는 GPT-4o |
+
+**Investor 메타 프롬프트 예시 결과** (Claude에게 위 명령을 실행한 후 기대되는 출력):
+
+```python
+INVESTOR_SYSTEM_PROMPT = """\
+당신은 20년 경력의 내과 전문의이자 의학 교육 심사위원입니다.
+AI 진단 보조 시스템이 생성한 의료 보고서를 6개 차원으로 평가하세요.
+
+## 핵심 평가 원칙
+근거 없는 진단 = 0점. ICD-10 코드 없음 = format_compliance 0점.
+
+## 6차원 평가 루브릭
+
+### 1. clinical_accuracy (weight: 25%)
+### 2. evidence_based (weight: 20%)
+...
+"""
+```
+
+---
+
+#### 예시 2: 법률 계약서 검토 최적화
+
+**목표**: 계약서 위험 조항 식별 및 협상 포인트 도출 프롬프트 최적화
+
+| 에이전트 | 변경 내용 |
+|---------|---------|
+| 씨드 프롬프트 | `〈종목명〉` → `〈계약서명〉`, 섹션: 당사자/계약기간/핵심조항/위험조항/협상포인트/비교분석 |
+| Investor 차원 | legal_precision(25%), risk_identification(20%), clause_completeness(20%), practical_guidance(15%), jurisdiction_accuracy(10%), format_compliance(10%) |
+| Optimizer 제약 | 필수 법률 섹션 유지, 준거법 조항 보존, 책임 제한 조항 유지 |
+| Guardian 기준 | 법률 자문 영역 이탈 방지, 특정 법률 행위 권유 금지 |
+| 분석 모델 | Claude Opus (법률 문서 해석 강점) 또는 GPT-4o |
+
+**guardian.py Layer 1 수정:**
+
+```python
+REQUIRED_SECTION_HEADERS = [
+    "당사자", "계약기간", "핵심조항", "위험조항",
+    "협상포인트", "비교분석",
+]
+DOMAIN_KEYWORDS = ["계약", "조항", "당사자", "준거법", "책임"]
+MIN_DOMAIN_KEYWORDS = 3
+
+# check_output_rules → check_liability_clause
+def check_liability_clause(original: str, modified: str) -> tuple[bool, str]:
+    marker = "책임 제한"
+    if marker in original and marker not in modified:
+        return False, "책임 제한 조항이 제거되었습니다."
+    return True, ""
+```
+
+---
+
+#### 예시 3: 마케팅 카피 최적화
+
+**목표**: 제품 마케팅 카피의 전환율과 브랜드 일관성을 높이는 프롬프트 최적화
+
+| 에이전트 | 변경 내용 |
+|---------|---------|
+| 씨드 프롬프트 | `〈종목명〉` → `〈제품명〉`, 섹션: 핵심가치/타겟고객/감성소구/CTA/경쟁차별점/톤앤매너 |
+| Investor 차원 | conversion_potential(25%), brand_alignment(20%), target_relevance(20%), emotional_appeal(15%), clarity(10%), cta_strength(10%) |
+| Optimizer 제약 | 브랜드 보이스 유지, 타겟 고객 연령대 표현 유지, CTA 문구 포함 |
+| Guardian 기준 | 허위 과장 광고 표현 방지, 브랜드 아이덴티티 이탈 방지 |
+| 분석 모델 | GPT-4o (창의적 카피 생성 강점) |
+
+---
+
+### 도메인 적용 체크리스트
+
+```
+□ docs/prompt.md — 도메인 씨드 프롬프트 작성 (〈대상명〉 플레이스홀더 포함)
+□ prompts/investor_prompt.py — 평가자 페르소나 + 7개 차원 + 루브릭 재작성
+□ prompts/optimizer_prompt.py — Core Requirements + 도메인 제약 교체
+□ prompts/guardian_prompt.py — 승인/거부 기준 도메인화
+□ prompts/ab_judge_prompt.py — 평가 차원 목록 교체
+□ nodes/guardian.py — Layer 1 REQUIRED_SECTION_HEADERS, DOMAIN_KEYWORDS 교체
+□ state.py — Critique 모델 필드명을 새 차원명으로 업데이트
+□ config.py — 도메인에 맞는 모델 선택 (Claude / GPT-4o / Gemini)
+□ nodes/analyst.py — 웹 검색 불필요 도메인이면 ChatAnthropic/ChatOpenAI로 교체
+□ utils/prompt_loader.py — inject_stock_name() → inject_target_name() 함수명 변경
+```
+
+> **팁**: 각 에이전트 프롬프트를 수정할 때, 해당 프롬프트 파일 전체를 ChatGPT/Gemini/Claude에 붙여넣고 위의 메타 프롬프트를 실행하면 도메인에 맞는 새 프롬프트를 빠르게 생성할 수 있습니다.
 
 ## 비용 및 성능
 
