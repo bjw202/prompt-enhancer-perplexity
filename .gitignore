@@ -181,6 +181,8 @@ secret-*.*
 .moai/status_line.sh
 .moai/memory/
 .moai/worktrees/
+.moai/learning/
+*-this-session-is-being-continued-from-a-previous-co.txt
 
 # ===========================================
 # Node.js (for docs/Nextra)
