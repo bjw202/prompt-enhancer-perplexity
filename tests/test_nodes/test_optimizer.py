@@ -295,7 +295,7 @@ async def test_optimizer_rejects_short_output(
     graph_state_with_critique: GraphState,
     sample_prompt: str,
 ) -> None:
-    """Optimizer should re-prompt if output is < 50% of original length."""
+    """Optimizer should re-prompt if output is < 80% of original length."""
     # First response: too short (less than 50% of sample_prompt)
     short_output = "Short"
     # Second response: adequate length

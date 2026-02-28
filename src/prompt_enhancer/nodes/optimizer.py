@@ -19,8 +19,9 @@ logger = logging.getLogger(__name__)
 
 # Constants
 MAX_LINES = 60  # Line limit; MAX_PROMPT_CHARS is the primary char constraint
-MAX_PROMPT_CHARS = 1500  # Perplexity API character limit
-MIN_LENGTH_RATIO = 0.5  # Reject output < 50% of original length
+MAX_PROMPT_CHARS = 1500  # Perplexity API character limit (hard ceiling)
+MIN_LENGTH_RATIO = 0.80  # Reject output < 80% of original (matches guardian Layer 1)
+MAX_LENGTH_RATIO = 1.20  # Trim output > 120% of original (matches guardian Layer 1)
 MAX_RETRIES = 2  # Max retries for parse failures
 MAX_FAILURE_HISTORY = 5  # Only inject last N failures
 
@@ -68,21 +69,29 @@ def _build_failure_history_summary(failure_history: list[FailureRecord]) -> str:
     return "\n".join(lines)
 
 
-def _trim_to_max_lines(text: str, max_lines: int = MAX_LINES) -> str:
-    """Trim text to at most max_lines lines, then enforce MAX_PROMPT_CHARS.
+def _trim_to_max_lines(text: str, original_length: int = 0, max_lines: int = MAX_LINES) -> str:
+    """Trim text to at most max_lines lines, then enforce character limits.
+
+    Enforces two char limits (whichever is smaller):
+    - MAX_PROMPT_CHARS: hard Perplexity API ceiling
+    - original_length * MAX_LENGTH_RATIO: guardian Layer 1 ceiling (120% of original)
 
     Args:
         text: Input text to trim.
+        original_length: Character count of the original prompt (0 = skip ratio check).
         max_lines: Maximum allowed number of lines.
 
     Returns:
-        Text trimmed to max_lines lines and MAX_PROMPT_CHARS if needed.
+        Text trimmed to max_lines lines and character ceiling if needed.
     """
     lines = text.splitlines()
     if len(lines) > max_lines:
         text = "\n".join(lines[:max_lines])
-    if len(text) > MAX_PROMPT_CHARS:
-        text = text[:MAX_PROMPT_CHARS]
+    max_chars = MAX_PROMPT_CHARS
+    if original_length > 0:
+        max_chars = min(MAX_PROMPT_CHARS, int(original_length * MAX_LENGTH_RATIO))
+    if len(text) > max_chars:
+        text = text[:max_chars]
     return text
 
 
@@ -185,8 +194,8 @@ async def optimizer_node(state: GraphState) -> GraphState:
                     continue
                 # Last attempt: fall through and use the short candidate as-is
 
-            # Enforce 250-line maximum
-            optimized_prompt = _trim_to_max_lines(candidate)
+            # Enforce line maximum and 80-120% character range
+            optimized_prompt = _trim_to_max_lines(candidate, original_length)
             break
 
         except Exception as exc:
